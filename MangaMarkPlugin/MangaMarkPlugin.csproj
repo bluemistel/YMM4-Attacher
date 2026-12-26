@@ -1,0 +1,98 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+
+    <AssemblyName>MangaMarkPlugin</AssemblyName>
+    <RootNamespace>MangaMarkPlugin</RootNamespace>
+    <Version>0.1.0</Version>
+    <Authors>bluemistel</Authors>
+    <Product>漫符プラグイン</Product>
+    <Description>立ち絵の決めた位置に漫符の画像・GIF・動画を重ねる YMM4 映像エフェクト</Description>
+    <NeutralLanguage>ja-JP</NeutralLanguage>
+
+    <!-- YMM4 インストールパス -->
+    <YMM4_PATH>C:\tools\YukkuriMovieMaker_Dev</YMM4_PATH>
+    <!-- プラグインフォルダ名 -->
+    <Ymm4PluginFolderName>MangaMarkPlugin</Ymm4PluginFolderName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="YukkuriMovieMaker.Plugin">
+      <HintPath>$(YMM4_PATH)\YukkuriMovieMaker.Plugin.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="YukkuriMovieMaker.Controls">
+      <HintPath>$(YMM4_PATH)\YukkuriMovieMaker.Controls.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(YMM4_PATH)\Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Vortice.Direct2D1">
+      <HintPath>$(YMM4_PATH)\Vortice.Direct2D1.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Vortice.Mathematics">
+      <HintPath>$(YMM4_PATH)\Vortice.Mathematics.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Vortice.DirectX">
+      <HintPath>$(YMM4_PATH)\Vortice.DirectX.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SharpGen.Runtime">
+      <HintPath>$(YMM4_PATH)\SharpGen.Runtime.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SharpGen.Runtime.COM">
+      <HintPath>$(YMM4_PATH)\SharpGen.Runtime.COM.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- ビルド後に YMM4 プラグインフォルダへ自動コピー -->
+  <Target Name="CopyToYmm4PluginDir" AfterTargets="Build" Condition="'$(SkipPluginCopy)' != 'true'">
+    <MakeDir Directories="$(YMM4_PATH)\user\plugin\$(Ymm4PluginFolderName)" />
+    <ItemGroup>
+      <SourceFiles Include="$(TargetDir)**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SourceFiles)"
+          DestinationFiles="@(SourceFiles->'$(YMM4_PATH)\user\plugin\$(Ymm4PluginFolderName)\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Message Text="Copied to $(YMM4_PATH)\user\plugin\$(Ymm4PluginFolderName)" Importance="high" />
+  </Target>
+
+  <!-- 配布ファイルの作成: dotnet build -c Release -p:PackYmme=true（YMM4 には配置しない） -->
+  <!-- 出力: publish\MangaMark.v.<Version>.ymme -->
+  <PropertyGroup Condition="'$(PackYmme)' == 'true'">
+    <SkipPluginCopy>true</SkipPluginCopy>
+    <!-- PDB のパスを DLL に入れない -->
+    <DebugType>none</DebugType>
+    <!-- 普段のビルドの DLL を再利用しないように、フォルダを分ける -->
+    <IntermediateOutputPath>obj\Package\</IntermediateOutputPath>
+    <OutputPath>bin\Package\</OutputPath>
+  </PropertyGroup>
+  <Target Name="MakeYmme" AfterTargets="Build" Condition="'$(PackYmme)' == 'true'">
+    <PropertyGroup>
+      <RepositoryRoot>$(MSBuildProjectDirectory)\..</RepositoryRoot>
+      <PublishRoot>$(RepositoryRoot)\publish</PublishRoot>
+      <YmmeStageRoot>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)ymme</YmmeStageRoot>
+      <YmmeStage>$(YmmeStageRoot)\$(Ymm4PluginFolderName)</YmmeStage>
+      <YmmeOut>$(PublishRoot)\MangaMark.v.$(Version).ymme</YmmeOut>
+    </PropertyGroup>
+    <RemoveDir Directories="$(YmmeStageRoot)" />
+    <MakeDir Directories="$(YmmeStage);$(PublishRoot)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(YmmeStage)" />
+    <Copy SourceFiles="$(RepositoryRoot)\README.md" DestinationFolder="$(YmmeStage)" />
+    <Copy SourceFiles="$(RepositoryRoot)\LICENSE" DestinationFiles="$(YmmeStage)\LICENSE.txt" />
+    <ZipDirectory SourceDirectory="$(YmmeStageRoot)" DestinationFile="$(YmmeOut)" Overwrite="true" />
+    <Message Text="配布ファイルを作成しました: $(YmmeOut)" Importance="high" />
+  </Target>
+
+</Project>

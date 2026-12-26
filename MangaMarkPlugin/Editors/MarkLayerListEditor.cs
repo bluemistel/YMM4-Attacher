@@ -1,0 +1,296 @@
+using System.Collections.Immutable;
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using YukkuriMovieMaker.Commons;
+using YukkuriMovieMaker.Controls;
+
+namespace MangaMarkPlugin.Editors;
+
+/// <summary>漫符の一覧と、選択中の漫符の設定欄を表示する。</summary>
+[AttributeUsage(AttributeTargets.Property)]
+internal sealed class MarkLayerListEditorAttribute : PropertyEditorAttribute2
+{
+    public MarkLayerListEditorAttribute()
+    {
+        PropertyEditorSize = PropertyEditorSize.FullWidth;
+    }
+
+    public override FrameworkElement Create() => new MarkLayerListEditor();
+
+    public override void SetBindings(FrameworkElement control, ItemProperty[] itemProperties)
+    {
+        if (control is MarkLayerListEditor editor)
+            editor.Targets = [.. itemProperties.Select(p => p.PropertyOwner).OfType<MangaMarkEffect>().Distinct()];
+    }
+
+    public override void ClearBindings(FrameworkElement control)
+    {
+        if (control is MarkLayerListEditor editor)
+            editor.Targets = [];
+    }
+}
+
+internal sealed class MarkLayerListEditor : UserControl, IPropertyEditorControl2
+{
+    readonly ListBox listBox;
+    readonly TextBlock dropHint;
+    readonly TextBlock messageText;
+    readonly StackPanel buttons;
+    readonly PropertiesEditor layerEditor;
+    MangaMarkEffect[] targets = [];
+    IEditorInfo? editorInfo;
+    bool isRefreshing;
+
+    public event EventHandler? BeginEdit;
+    public event EventHandler? EndEdit;
+
+    MangaMarkEffect? Target => targets.Length == 1 ? targets[0] : null;
+
+    public MangaMarkEffect[] Targets
+    {
+        get => targets;
+        set
+        {
+            foreach (var t in targets)
+                t.PropertyChanged -= Target_PropertyChanged;
+            targets = value;
+            foreach (var t in targets)
+                t.PropertyChanged += Target_PropertyChanged;
+            RefreshList(keepSelection: false);
+        }
+    }
+
+    public MarkLayerListEditor()
+    {
+        listBox = new ListBox
+        {
+            MinHeight = 56,
+            MaxHeight = 120,
+            Margin = new Thickness(2),
+            DisplayMemberPath = nameof(MarkLayer.DisplayName),
+            AllowDrop = true,
+            ToolTip = "画像・動画をドロップすると漫符を追加する。漫符の上にドロップするとファイルを差し替える",
+        };
+        listBox.DragEnter += ListBox_DragOver;
+        listBox.DragOver += ListBox_DragOver;
+        listBox.Drop += ListBox_Drop;
+
+        dropHint = new TextBlock
+        {
+            Text = "ここに画像・動画をドラッグ＆ドロップ",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Opacity = 0.6,
+            IsHitTestVisible = false,
+        };
+        var listHost = new Grid();
+        listHost.Children.Add(listBox);
+        listHost.Children.Add(dropHint);
+        listBox.SelectionChanged += (_, _) =>
+        {
+            if (!isRefreshing)
+                ShowSelectedLayer();
+        };
+
+        buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+        buttons.Children.Add(CreateButton("複製", DuplicateLayer, "選択中の漫符を複製する"));
+        buttons.Children.Add(CreateButton("削除", RemoveLayer, "選択中の漫符を削除する"));
+        buttons.Children.Add(CreateButton("上へ", () => MoveLayer(-1), "選択中の漫符を一覧の上へ移動する（奥に表示される）"));
+        buttons.Children.Add(CreateButton("下へ", () => MoveLayer(1), "選択中の漫符を一覧の下へ移動する（手前に表示される）"));
+
+        messageText = new TextBlock
+        {
+            Margin = new Thickness(4),
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed,
+        };
+
+        layerEditor = new PropertiesEditor { Margin = new Thickness(8, 0, 0, 0) };
+        layerEditor.BeginEdit += (_, _) => BeginEdit?.Invoke(this, EventArgs.Empty);
+        layerEditor.EndEdit += (_, _) => EndEdit?.Invoke(this, EventArgs.Empty);
+
+        var panel = new StackPanel();
+        panel.Children.Add(listHost);
+        panel.Children.Add(buttons);
+        panel.Children.Add(messageText);
+        panel.Children.Add(layerEditor);
+        Content = panel;
+
+        Unloaded += (_, _) =>
+        {
+            foreach (var t in targets)
+                t.PropertyChanged -= Target_PropertyChanged;
+        };
+        Loaded += (_, _) =>
+        {
+            foreach (var t in targets)
+            {
+                t.PropertyChanged -= Target_PropertyChanged;
+                t.PropertyChanged += Target_PropertyChanged;
+            }
+        };
+    }
+
+    static Button CreateButton(string text, Action action, string toolTip)
+    {
+        var button = new Button
+        {
+            Content = text,
+            Margin = new Thickness(2),
+            Padding = new Thickness(8, 2, 8, 2),
+            ToolTip = toolTip,
+        };
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    void Target_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // 元に戻す・やり直し・プリセットの読み込みで一覧が置き換わったとき
+        if (e.PropertyName == nameof(MangaMarkEffect.Layers))
+            Dispatcher.BeginInvoke(() => RefreshList(keepSelection: true));
+    }
+
+    void RefreshList(bool keepSelection)
+    {
+        var target = Target;
+        int index = keepSelection ? listBox.SelectedIndex : 0;
+
+        isRefreshing = true;
+        try
+        {
+            listBox.ItemsSource = target?.Layers;
+            if (target is not null && target.Layers.Count > 0)
+                listBox.SelectedIndex = Math.Clamp(index, 0, target.Layers.Count - 1);
+        }
+        finally
+        {
+            isRefreshing = false;
+        }
+
+        bool editable = target is not null;
+        listBox.IsEnabled = editable;
+        buttons.IsEnabled = editable && target!.Layers.Count > 0;
+        dropHint.Visibility = editable && target!.Layers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (targets.Length > 1)
+        {
+            messageText.Text = "複数の漫符エフェクトを選択しているときは、漫符の一覧を編集できません。";
+            messageText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            messageText.Visibility = Visibility.Collapsed;
+        }
+        ShowSelectedLayer();
+    }
+
+    void ShowSelectedLayer()
+    {
+        var layer = listBox.SelectedItem as MarkLayer;
+        if (ReferenceEquals(layerEditor.Target, layer))
+            return;
+        layerEditor.Target = layer;
+        layerEditor.Visibility = layer is null ? Visibility.Collapsed : Visibility.Visible;
+        layerEditor.SetEditorInfo(editorInfo);
+    }
+
+    static string[] GetDroppedFiles(DragEventArgs e)
+        => e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files
+            ? [.. files.Where(File.Exists)]
+            : [];
+
+    void ListBox_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = Target is not null && GetDroppedFiles(e).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    /// <summary>漫符の上に1ファイルをドロップしたらその漫符のファイルを差し替え、それ以外は漫符を追加する。</summary>
+    void ListBox_Drop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        var target = Target;
+        var files = GetDroppedFiles(e);
+        if (target is null || files.Length == 0)
+            return;
+
+        if (files.Length == 1 && FindLayerAt(e.OriginalSource as DependencyObject) is { } layer)
+        {
+            BeginEdit?.Invoke(this, EventArgs.Empty);
+            layer.FilePath = files[0];
+            EndEdit?.Invoke(this, EventArgs.Empty);
+            listBox.SelectedItem = layer;
+            return;
+        }
+
+        var added = files.Select(path => new MarkLayer { FilePath = path }).ToList();
+        int insertAt = target.Layers.Count;
+        Edit(target, target.Layers.AddRange(added));
+        listBox.SelectedIndex = insertAt;
+    }
+
+    MarkLayer? FindLayerAt(DependencyObject? element)
+    {
+        while (element is not null && element is not ListBoxItem && !ReferenceEquals(element, listBox))
+            element = element is Visual or System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(element)
+                : LogicalTreeHelper.GetParent(element);
+        return (element as ListBoxItem)?.DataContext as MarkLayer;
+    }
+
+    void DuplicateLayer()
+    {
+        var target = Target;
+        if (target is null || listBox.SelectedItem is not MarkLayer layer)
+            return;
+        int index = target.Layers.IndexOf(layer);
+        var copy = MangaMarkEffect.CloneLayer(layer);
+        Edit(target, target.Layers.Insert(index + 1, copy));
+        listBox.SelectedIndex = index + 1;
+    }
+
+    void RemoveLayer()
+    {
+        var target = Target;
+        if (target is null || listBox.SelectedItem is not MarkLayer layer)
+            return;
+        int index = target.Layers.IndexOf(layer);
+        Edit(target, target.Layers.RemoveAt(index));
+        if (target.Layers.Count > 0)
+            listBox.SelectedIndex = Math.Min(index, target.Layers.Count - 1);
+    }
+
+    void MoveLayer(int delta)
+    {
+        var target = Target;
+        if (target is null || listBox.SelectedItem is not MarkLayer layer)
+            return;
+        int index = target.Layers.IndexOf(layer);
+        int newIndex = index + delta;
+        if (newIndex < 0 || newIndex >= target.Layers.Count)
+            return;
+        Edit(target, target.Layers.RemoveAt(index).Insert(newIndex, layer));
+        listBox.SelectedIndex = newIndex;
+    }
+
+    void Edit(MangaMarkEffect target, ImmutableList<MarkLayer> layers)
+    {
+        BeginEdit?.Invoke(this, EventArgs.Empty);
+        target.Layers = layers;
+        EndEdit?.Invoke(this, EventArgs.Empty);
+        // PropertyChanged から非同期で再表示されるのを待たずに一覧を更新して、直後の選択を効かせる
+        RefreshList(keepSelection: true);
+    }
+
+    public void SetEditorInfo(IEditorInfo? info)
+    {
+        editorInfo = info;
+        layerEditor.SetEditorInfo(info);
+    }
+
+    public void SetFocus() => listBox.Focus();
+}
