@@ -39,7 +39,8 @@ internal sealed class AttachLayerListEditor : UserControl, IPropertyEditorContro
     readonly ListBox listBox;
     readonly TextBlock dropHint;
     readonly TextBlock messageText;
-    readonly StackPanel buttons;
+    readonly Panel buttons;
+    readonly Button applyPlayModeButton;
     readonly PropertiesEditor layerEditor;
     AttacherEffect[] targets = [];
     IEditorInfo? editorInfo;
@@ -96,11 +97,14 @@ internal sealed class AttachLayerListEditor : UserControl, IPropertyEditorContro
                 ShowSelectedLayer();
         };
 
-        buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+        buttons = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
         buttons.Children.Add(CreateButton("複製", DuplicateLayer, "選択中の画像・動画を複製する"));
         buttons.Children.Add(CreateButton("削除", RemoveLayer, "選択中の画像・動画を削除する"));
         buttons.Children.Add(CreateButton("上へ", () => MoveLayer(-1), "選択中の画像・動画を一覧の上へ移動する（奥に表示される）"));
         buttons.Children.Add(CreateButton("下へ", () => MoveLayer(1), "選択中の画像・動画を一覧の下へ移動する（手前に表示される）"));
+
+        applyPlayModeButton = CreateButton("再生終了後をすべてに適用", ApplyPlayModeToAll, "選択中の画像・動画の「再生終了後」と「停止フレーム」を、一覧のすべての画像・動画に設定する");
+        buttons.Children.Add(applyPlayModeButton);
 
         messageText = new TextBlock
         {
@@ -175,6 +179,7 @@ internal sealed class AttachLayerListEditor : UserControl, IPropertyEditorContro
         bool editable = target is not null;
         listBox.IsEnabled = editable;
         buttons.IsEnabled = editable && target!.Layers.Count > 0;
+        applyPlayModeButton.IsEnabled = editable && target!.Layers.Count > 1;
         dropHint.Visibility = editable && target!.Layers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (targets.Length > 1)
         {
@@ -262,6 +267,20 @@ internal sealed class AttachLayerListEditor : UserControl, IPropertyEditorContro
         Edit(target, target.Layers.RemoveAt(index));
         if (target.Layers.Count > 0)
             listBox.SelectedIndex = Math.Min(index, target.Layers.Count - 1);
+    }
+
+    void ApplyPlayModeToAll()
+    {
+        var target = Target;
+        if (target is null || listBox.SelectedItem is not AttachLayer source)
+            return;
+        BeginEdit?.Invoke(this, EventArgs.Empty);
+        foreach (var layer in target.Layers)
+        {
+            layer.PlayMode = source.PlayMode;
+            layer.StopFrame = source.StopFrame;
+        }
+        EndEdit?.Invoke(this, EventArgs.Empty);
     }
 
     void MoveLayer(int delta)

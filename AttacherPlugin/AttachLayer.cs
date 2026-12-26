@@ -3,6 +3,7 @@ using System.IO;
 using Newtonsoft.Json;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
+using YukkuriMovieMaker.ItemEditor.CustomVisibilityAttributes;
 using YukkuriMovieMaker.Settings;
 
 namespace AttacherPlugin;
@@ -16,6 +17,9 @@ public enum AttachPlayMode
     Hold,
     [Display(Name = "再生後に消す")]
     HideAfterEnd,
+    // プロジェクトとプリセットには番号で保存されるので、追加するときは末尾に足す
+    [Display(Name = "特定のフレームで止める")]
+    StopAtFrame,
 }
 
 /// <summary>
@@ -99,8 +103,19 @@ public sealed class AttachLayer : Animatable
 
     [Display(GroupName = "再生", Name = "再生終了後", Description = "GIF・動画の最後まで再生したあとの表示", Order = 23)]
     [EnumComboBox]
-    public AttachPlayMode PlayMode { get => playMode; set => Set(ref playMode, value); }
+    public AttachPlayMode PlayMode { get => playMode; set => Set(ref playMode, value, nameof(PlayMode), nameof(IsStopAtFrame)); }
     AttachPlayMode playMode = AttachPlayMode.Loop;
+
+    [Display(GroupName = "再生", Name = "停止フレーム", Description = "GIF・動画をこのフレームまで再生したら止める。1が最初のフレーム。フレーム数より大きいときは最後のフレームで止める", Order = 24)]
+    [TextBoxSlider("F0", "", 1, 100)]
+    [Range(1, 1000000)]
+    [ShowPropertyEditorWhen(nameof(IsStopAtFrame), true)]
+    public int StopFrame { get => stopFrame; set => Set(ref stopFrame, Math.Max(1, value)); }
+    int stopFrame = 1;
+
+    /// <summary>「停止フレーム」の欄を表示するか。</summary>
+    [JsonIgnore]
+    public bool IsStopAtFrame => PlayMode == AttachPlayMode.StopAtFrame;
 
     /// <summary>一覧に表示する名前（ファイル名）。</summary>
     [JsonIgnore]

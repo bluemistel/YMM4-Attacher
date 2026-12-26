@@ -124,7 +124,7 @@ internal sealed class AttacherProcessor : IVideoEffectProcessor
         }
 
         var sourceTime = TimeSpan.FromTicks((long)(localTime.Ticks * (layer.PlaybackRate / 100.0)));
-        var image = source.GetImage(devices.DeviceContext, sourceTime, layer.PlayMode, out var bounds);
+        var image = source.GetImage(devices.DeviceContext, sourceTime, layer.PlayMode, layer.StopFrame, out var bounds);
         if (image is null)
             return null;
 
