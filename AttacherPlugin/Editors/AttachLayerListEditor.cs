@@ -8,49 +8,49 @@ using System.Windows.Media;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
 
-namespace MangaMarkPlugin.Editors;
+namespace AttacherPlugin.Editors;
 
-/// <summary>漫符の一覧と、選択中の漫符の設定欄を表示する。</summary>
+/// <summary>画像・動画の一覧と、選択中の項目の設定欄を表示する。</summary>
 [AttributeUsage(AttributeTargets.Property)]
-internal sealed class MarkLayerListEditorAttribute : PropertyEditorAttribute2
+internal sealed class AttachLayerListEditorAttribute : PropertyEditorAttribute2
 {
-    public MarkLayerListEditorAttribute()
+    public AttachLayerListEditorAttribute()
     {
         PropertyEditorSize = PropertyEditorSize.FullWidth;
     }
 
-    public override FrameworkElement Create() => new MarkLayerListEditor();
+    public override FrameworkElement Create() => new AttachLayerListEditor();
 
     public override void SetBindings(FrameworkElement control, ItemProperty[] itemProperties)
     {
-        if (control is MarkLayerListEditor editor)
-            editor.Targets = [.. itemProperties.Select(p => p.PropertyOwner).OfType<MangaMarkEffect>().Distinct()];
+        if (control is AttachLayerListEditor editor)
+            editor.Targets = [.. itemProperties.Select(p => p.PropertyOwner).OfType<AttacherEffect>().Distinct()];
     }
 
     public override void ClearBindings(FrameworkElement control)
     {
-        if (control is MarkLayerListEditor editor)
+        if (control is AttachLayerListEditor editor)
             editor.Targets = [];
     }
 }
 
-internal sealed class MarkLayerListEditor : UserControl, IPropertyEditorControl2
+internal sealed class AttachLayerListEditor : UserControl, IPropertyEditorControl2
 {
     readonly ListBox listBox;
     readonly TextBlock dropHint;
     readonly TextBlock messageText;
     readonly StackPanel buttons;
     readonly PropertiesEditor layerEditor;
-    MangaMarkEffect[] targets = [];
+    AttacherEffect[] targets = [];
     IEditorInfo? editorInfo;
     bool isRefreshing;
 
     public event EventHandler? BeginEdit;
     public event EventHandler? EndEdit;
 
-    MangaMarkEffect? Target => targets.Length == 1 ? targets[0] : null;
+    AttacherEffect? Target => targets.Length == 1 ? targets[0] : null;
 
-    public MangaMarkEffect[] Targets
+    public AttacherEffect[] Targets
     {
         get => targets;
         set
@@ -64,16 +64,16 @@ internal sealed class MarkLayerListEditor : UserControl, IPropertyEditorControl2
         }
     }
 
-    public MarkLayerListEditor()
+    public AttachLayerListEditor()
     {
         listBox = new ListBox
         {
             MinHeight = 56,
             MaxHeight = 120,
             Margin = new Thickness(2),
-            DisplayMemberPath = nameof(MarkLayer.DisplayName),
+            DisplayMemberPath = nameof(AttachLayer.DisplayName),
             AllowDrop = true,
-            ToolTip = "画像・動画をドロップすると漫符を追加する。漫符の上にドロップするとファイルを差し替える",
+            ToolTip = "画像・動画をドロップすると一覧に追加する。一覧の項目の上にドロップするとファイルを差し替える",
         };
         listBox.DragEnter += ListBox_DragOver;
         listBox.DragOver += ListBox_DragOver;
@@ -97,10 +97,10 @@ internal sealed class MarkLayerListEditor : UserControl, IPropertyEditorControl2
         };
 
         buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
-        buttons.Children.Add(CreateButton("複製", DuplicateLayer, "選択中の漫符を複製する"));
-        buttons.Children.Add(CreateButton("削除", RemoveLayer, "選択中の漫符を削除する"));
-        buttons.Children.Add(CreateButton("上へ", () => MoveLayer(-1), "選択中の漫符を一覧の上へ移動する（奥に表示される）"));
-        buttons.Children.Add(CreateButton("下へ", () => MoveLayer(1), "選択中の漫符を一覧の下へ移動する（手前に表示される）"));
+        buttons.Children.Add(CreateButton("複製", DuplicateLayer, "選択中の画像・動画を複製する"));
+        buttons.Children.Add(CreateButton("削除", RemoveLayer, "選択中の画像・動画を削除する"));
+        buttons.Children.Add(CreateButton("上へ", () => MoveLayer(-1), "選択中の画像・動画を一覧の上へ移動する（奥に表示される）"));
+        buttons.Children.Add(CreateButton("下へ", () => MoveLayer(1), "選択中の画像・動画を一覧の下へ移動する（手前に表示される）"));
 
         messageText = new TextBlock
         {
@@ -151,7 +151,7 @@ internal sealed class MarkLayerListEditor : UserControl, IPropertyEditorControl2
     void Target_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         // 元に戻す・やり直し・プリセットの読み込みで一覧が置き換わったとき
-        if (e.PropertyName == nameof(MangaMarkEffect.Layers))
+        if (e.PropertyName == nameof(AttacherEffect.Layers))
             Dispatcher.BeginInvoke(() => RefreshList(keepSelection: true));
     }
 
@@ -178,7 +178,7 @@ internal sealed class MarkLayerListEditor : UserControl, IPropertyEditorControl2
         dropHint.Visibility = editable && target!.Layers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (targets.Length > 1)
         {
-            messageText.Text = "複数の漫符エフェクトを選択しているときは、漫符の一覧を編集できません。";
+            messageText.Text = "複数の「アタッチャー」を選択しているときは、画像・動画の一覧を編集できません。";
             messageText.Visibility = Visibility.Visible;
         }
         else
@@ -190,7 +190,7 @@ internal sealed class MarkLayerListEditor : UserControl, IPropertyEditorControl2
 
     void ShowSelectedLayer()
     {
-        var layer = listBox.SelectedItem as MarkLayer;
+        var layer = listBox.SelectedItem as AttachLayer;
         if (ReferenceEquals(layerEditor.Target, layer))
             return;
         layerEditor.Target = layer;
@@ -209,7 +209,7 @@ internal sealed class MarkLayerListEditor : UserControl, IPropertyEditorControl2
         e.Handled = true;
     }
 
-    /// <summary>漫符の上に1ファイルをドロップしたらその漫符のファイルを差し替え、それ以外は漫符を追加する。</summary>
+    /// <summary>一覧の項目の上に1ファイルをドロップしたらその項目のファイルを差し替え、それ以外は項目を追加する。</summary>
     void ListBox_Drop(object sender, DragEventArgs e)
     {
         e.Handled = true;
@@ -227,28 +227,28 @@ internal sealed class MarkLayerListEditor : UserControl, IPropertyEditorControl2
             return;
         }
 
-        var added = files.Select(path => new MarkLayer { FilePath = path }).ToList();
+        var added = files.Select(path => new AttachLayer { FilePath = path }).ToList();
         int insertAt = target.Layers.Count;
         Edit(target, target.Layers.AddRange(added));
         listBox.SelectedIndex = insertAt;
     }
 
-    MarkLayer? FindLayerAt(DependencyObject? element)
+    AttachLayer? FindLayerAt(DependencyObject? element)
     {
         while (element is not null && element is not ListBoxItem && !ReferenceEquals(element, listBox))
             element = element is Visual or System.Windows.Media.Media3D.Visual3D
                 ? System.Windows.Media.VisualTreeHelper.GetParent(element)
                 : LogicalTreeHelper.GetParent(element);
-        return (element as ListBoxItem)?.DataContext as MarkLayer;
+        return (element as ListBoxItem)?.DataContext as AttachLayer;
     }
 
     void DuplicateLayer()
     {
         var target = Target;
-        if (target is null || listBox.SelectedItem is not MarkLayer layer)
+        if (target is null || listBox.SelectedItem is not AttachLayer layer)
             return;
         int index = target.Layers.IndexOf(layer);
-        var copy = MangaMarkEffect.CloneLayer(layer);
+        var copy = AttacherEffect.CloneLayer(layer);
         Edit(target, target.Layers.Insert(index + 1, copy));
         listBox.SelectedIndex = index + 1;
     }
@@ -256,7 +256,7 @@ internal sealed class MarkLayerListEditor : UserControl, IPropertyEditorControl2
     void RemoveLayer()
     {
         var target = Target;
-        if (target is null || listBox.SelectedItem is not MarkLayer layer)
+        if (target is null || listBox.SelectedItem is not AttachLayer layer)
             return;
         int index = target.Layers.IndexOf(layer);
         Edit(target, target.Layers.RemoveAt(index));
@@ -267,7 +267,7 @@ internal sealed class MarkLayerListEditor : UserControl, IPropertyEditorControl2
     void MoveLayer(int delta)
     {
         var target = Target;
-        if (target is null || listBox.SelectedItem is not MarkLayer layer)
+        if (target is null || listBox.SelectedItem is not AttachLayer layer)
             return;
         int index = target.Layers.IndexOf(layer);
         int newIndex = index + delta;
@@ -277,7 +277,7 @@ internal sealed class MarkLayerListEditor : UserControl, IPropertyEditorControl2
         listBox.SelectedIndex = newIndex;
     }
 
-    void Edit(MangaMarkEffect target, ImmutableList<MarkLayer> layers)
+    void Edit(AttacherEffect target, ImmutableList<AttachLayer> layers)
     {
         BeginEdit?.Invoke(this, EventArgs.Empty);
         target.Layers = layers;

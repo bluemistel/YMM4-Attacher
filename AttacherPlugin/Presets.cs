@@ -4,17 +4,17 @@ using YukkuriMovieMaker.Commons;
 using Newtonsoft.Json;
 using YukkuriMovieMaker.Json;
 
-namespace MangaMarkPlugin;
+namespace AttacherPlugin;
 
 public enum PresetKind
 {
-    /// <summary>立ち絵ごとの基準点・拡大率・回転角。</summary>
-    Tachie,
-    /// <summary>感情ごとの漫符の組み合わせ。</summary>
-    Mark,
+    /// <summary>付ける相手ごとの基準点・拡大率・回転角。</summary>
+    Anchor,
+    /// <summary>画像・動画の組み合わせ。</summary>
+    Attach,
 }
 
-public sealed class TachiePreset
+public sealed class AnchorPreset
 {
     public string Name { get; set; } = string.Empty;
     public Animation AnchorX { get; set; } = new(0);
@@ -24,61 +24,61 @@ public sealed class TachiePreset
     public bool IsMirrored { get; set; }
 }
 
-public sealed class MarkPreset
+public sealed class AttachPreset
 {
     public string Name { get; set; } = string.Empty;
-    public ImmutableList<MarkLayer> Layers { get; set; } = [];
+    public ImmutableList<AttachLayer> Layers { get; set; } = [];
 }
 
-public sealed class TachiePresetFile
+public sealed class AnchorPresetFile
 {
-    public List<TachiePreset> Presets { get; set; } = [];
+    public List<AnchorPreset> Presets { get; set; } = [];
 }
 
-public sealed class MarkPresetFile
+public sealed class AttachPresetFile
 {
-    public List<MarkPreset> Presets { get; set; } = [];
+    public List<AttachPreset> Presets { get; set; } = [];
 }
 
 /// <summary>
 /// プリセットを YMM4 の user フォルダ配下に JSON で保存する。
-/// 立ち絵プリセットと漫符プリセットは別のファイルに分ける。読み込んだ内容はメモリにキャッシュする。
+/// 基準点プリセットとアタッチプリセットは別のファイルに分ける。読み込んだ内容はメモリにキャッシュする。
 /// </summary>
 internal static class PresetStore
 {
     static readonly Lock sync = new();
-    static TachiePresetFile? tachieCache;
-    static MarkPresetFile? markCache;
+    static AnchorPresetFile? anchorCache;
+    static AttachPresetFile? attachCache;
     static readonly Dictionary<(PresetKind, string), string> contentCache = [];
 
     public static event EventHandler? Changed;
 
-    static string Directory => Path.Combine(AppDirectories.UserDirectory, "plugin_data", "MangaMarkPlugin");
-    static string TachiePath => Path.Combine(Directory, "tachie_presets.json");
-    static string MarkPath => Path.Combine(Directory, "mark_presets.json");
+    static string Directory => Path.Combine(AppDirectories.UserDirectory, "plugin_data", "AttacherPlugin");
+    static string AnchorPath => Path.Combine(Directory, "anchor_presets.json");
+    static string AttachPath => Path.Combine(Directory, "attach_presets.json");
 
     public static IReadOnlyList<string> GetNames(PresetKind kind)
     {
         lock (sync)
         {
-            return kind == PresetKind.Tachie
-                ? [.. Tachie.Presets.Select(x => x.Name)]
-                : [.. Marks.Presets.Select(x => x.Name)];
+            return kind == PresetKind.Anchor
+                ? [.. Anchor.Presets.Select(x => x.Name)]
+                : [.. Attaches.Presets.Select(x => x.Name)];
         }
     }
 
     public static bool Exists(PresetKind kind, string name) => GetNames(kind).Contains(name);
 
-    public static TachiePreset? FindTachie(string name)
+    public static AnchorPreset? FindAnchor(string name)
     {
         lock (sync)
-            return Tachie.Presets.FirstOrDefault(x => x.Name == name);
+            return Anchor.Presets.FirstOrDefault(x => x.Name == name);
     }
 
-    public static MarkPreset? FindMarks(string name)
+    public static AttachPreset? FindAttach(string name)
     {
         lock (sync)
-            return Marks.Presets.FirstOrDefault(x => x.Name == name);
+            return Attaches.Presets.FirstOrDefault(x => x.Name == name);
     }
 
     /// <summary>保存されている内容を比較用の文字列で返す。プリセットがなければ null。</summary>
@@ -88,7 +88,7 @@ internal static class PresetStore
         {
             if (contentCache.TryGetValue((kind, name), out var cached))
                 return cached;
-            object? preset = kind == PresetKind.Tachie ? FindTachie(name) : FindMarks(name);
+            object? preset = kind == PresetKind.Anchor ? FindAnchor(name) : FindAttach(name);
             if (preset is null)
                 return null;
             var content = ToContent(preset);
@@ -100,24 +100,24 @@ internal static class PresetStore
     /// <summary>プリセットの中身を比較用の文字列にする。</summary>
     public static string ToContent(object preset) => JsonConvert.SerializeObject(preset);
 
-    public static void Save(TachiePreset preset)
+    public static void Save(AnchorPreset preset)
     {
         lock (sync)
         {
-            Upsert(Tachie.Presets, preset, x => x.Name);
-            contentCache.Remove((PresetKind.Tachie, preset.Name));
-            Json.Save(Tachie, TachiePath);
+            Upsert(Anchor.Presets, preset, x => x.Name);
+            contentCache.Remove((PresetKind.Anchor, preset.Name));
+            Json.Save(Anchor, AnchorPath);
         }
         Changed?.Invoke(null, EventArgs.Empty);
     }
 
-    public static void Save(MarkPreset preset)
+    public static void Save(AttachPreset preset)
     {
         lock (sync)
         {
-            Upsert(Marks.Presets, preset, x => x.Name);
-            contentCache.Remove((PresetKind.Mark, preset.Name));
-            Json.Save(Marks, MarkPath);
+            Upsert(Attaches.Presets, preset, x => x.Name);
+            contentCache.Remove((PresetKind.Attach, preset.Name));
+            Json.Save(Attaches, AttachPath);
         }
         Changed?.Invoke(null, EventArgs.Empty);
     }
@@ -126,21 +126,21 @@ internal static class PresetStore
     {
         lock (sync)
         {
-            if (kind == PresetKind.Tachie)
+            if (kind == PresetKind.Anchor)
             {
-                var preset = Tachie.Presets.FirstOrDefault(x => x.Name == oldName);
+                var preset = Anchor.Presets.FirstOrDefault(x => x.Name == oldName);
                 if (preset is null)
                     return;
                 preset.Name = newName;
-                Json.Save(Tachie, TachiePath);
+                Json.Save(Anchor, AnchorPath);
             }
             else
             {
-                var preset = Marks.Presets.FirstOrDefault(x => x.Name == oldName);
+                var preset = Attaches.Presets.FirstOrDefault(x => x.Name == oldName);
                 if (preset is null)
                     return;
                 preset.Name = newName;
-                Json.Save(Marks, MarkPath);
+                Json.Save(Attaches, AttachPath);
             }
             contentCache.Remove((kind, oldName));
             contentCache.Remove((kind, newName));
@@ -152,15 +152,15 @@ internal static class PresetStore
     {
         lock (sync)
         {
-            if (kind == PresetKind.Tachie)
+            if (kind == PresetKind.Anchor)
             {
-                if (Tachie.Presets.RemoveAll(x => x.Name == name) > 0)
-                    Json.Save(Tachie, TachiePath);
+                if (Anchor.Presets.RemoveAll(x => x.Name == name) > 0)
+                    Json.Save(Anchor, AnchorPath);
             }
             else
             {
-                if (Marks.Presets.RemoveAll(x => x.Name == name) > 0)
-                    Json.Save(Marks, MarkPath);
+                if (Attaches.Presets.RemoveAll(x => x.Name == name) > 0)
+                    Json.Save(Attaches, AttachPath);
             }
             contentCache.Remove((kind, name));
         }
@@ -176,9 +176,9 @@ internal static class PresetStore
             list.Add(value);
     }
 
-    static TachiePresetFile Tachie => tachieCache ??= Load<TachiePresetFile>(TachiePath);
+    static AnchorPresetFile Anchor => anchorCache ??= Load<AnchorPresetFile>(AnchorPath);
 
-    static MarkPresetFile Marks => markCache ??= Load<MarkPresetFile>(MarkPath);
+    static AttachPresetFile Attaches => attachCache ??= Load<AttachPresetFile>(AttachPath);
 
     static T Load<T>(string path) where T : new()
     {

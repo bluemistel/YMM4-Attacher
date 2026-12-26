@@ -7,18 +7,18 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
 
-    <AssemblyName>MangaMarkPlugin</AssemblyName>
-    <RootNamespace>MangaMarkPlugin</RootNamespace>
+    <AssemblyName>AttacherPlugin</AssemblyName>
+    <RootNamespace>AttacherPlugin</RootNamespace>
     <Version>0.1.0</Version>
     <Authors>bluemistel</Authors>
-    <Product>漫符プラグイン</Product>
-    <Description>立ち絵の決めた位置に漫符の画像・GIF・動画を重ねる YMM4 映像エフェクト</Description>
+    <Product>アタッチャー</Product>
+    <Description>アイテムの決めた位置に画像・GIF・動画を付ける YMM4 映像エフェクト</Description>
     <NeutralLanguage>ja-JP</NeutralLanguage>
 
     <!-- YMM4 インストールパス -->
     <YMM4_PATH>C:\tools\YukkuriMovieMaker_Dev</YMM4_PATH>
     <!-- プラグインフォルダ名 -->
-    <Ymm4PluginFolderName>MangaMarkPlugin</Ymm4PluginFolderName>
+    <Ymm4PluginFolderName>AttacherPlugin</Ymm4PluginFolderName>
   </PropertyGroup>
 
   <ItemGroup>
@@ -69,7 +69,7 @@
   </Target>
 
   <!-- 配布ファイルの作成: dotnet build -c Release -p:PackYmme=true（YMM4 には配置しない） -->
-  <!-- 出力: publish\MangaMark.v.<Version>.ymme -->
+  <!-- 出力: publish\Attacher.v.<Version>.ymme -->
   <PropertyGroup Condition="'$(PackYmme)' == 'true'">
     <SkipPluginCopy>true</SkipPluginCopy>
     <!-- PDB のパスを DLL に入れない -->
@@ -84,7 +84,7 @@
       <PublishRoot>$(RepositoryRoot)\publish</PublishRoot>
       <YmmeStageRoot>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)ymme</YmmeStageRoot>
       <YmmeStage>$(YmmeStageRoot)\$(Ymm4PluginFolderName)</YmmeStage>
-      <YmmeOut>$(PublishRoot)\MangaMark.v.$(Version).ymme</YmmeOut>
+      <YmmeOut>$(PublishRoot)\Attacher.v.$(Version).ymme</YmmeOut>
     </PropertyGroup>
     <RemoveDir Directories="$(YmmeStageRoot)" />
     <MakeDir Directories="$(YmmeStage);$(PublishRoot)" />

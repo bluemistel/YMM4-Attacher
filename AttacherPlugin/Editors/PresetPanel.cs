@@ -4,7 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using YukkuriMovieMaker.Commons;
 
-namespace MangaMarkPlugin.Editors;
+namespace AttacherPlugin.Editors;
 
 /// <summary>プリセットの選択・新規作成・複製・保存・名前変更・削除を行う欄を表示する。</summary>
 [AttributeUsage(AttributeTargets.Property)]
@@ -23,7 +23,7 @@ internal sealed class PresetPanelAttribute : PropertyEditorAttribute2
     public override void SetBindings(FrameworkElement control, ItemProperty[] itemProperties)
     {
         if (control is PresetPanel panel)
-            panel.Targets = [.. itemProperties.Select(p => p.PropertyOwner).OfType<MangaMarkEffect>().Distinct()];
+            panel.Targets = [.. itemProperties.Select(p => p.PropertyOwner).OfType<AttacherEffect>().Distinct()];
     }
 
     public override void ClearBindings(FrameworkElement control)
@@ -44,17 +44,17 @@ internal sealed class PresetPanel : UserControl, IPropertyEditorControl
     readonly Button saveButton;
     readonly Button[] selectionButtons;
     readonly DispatcherTimer dirtyTimer;
-    MangaMarkEffect[] targets = [];
+    AttacherEffect[] targets = [];
     bool isUpdatingSelection;
 
     public event EventHandler? BeginEdit;
     public event EventHandler? EndEdit;
 
-    string KindLabel => kind == PresetKind.Tachie ? "立ち絵プリセット" : "漫符プリセット";
+    string KindLabel => kind == PresetKind.Anchor ? "基準点プリセット" : "アタッチプリセット";
 
-    MangaMarkEffect? Primary => targets.FirstOrDefault();
+    AttacherEffect? Primary => targets.FirstOrDefault();
 
-    public MangaMarkEffect[] Targets
+    public AttacherEffect[] Targets
     {
         get => targets;
         set
@@ -124,8 +124,8 @@ internal sealed class PresetPanel : UserControl, IPropertyEditorControl
 
     void PresetStore_Changed(object? sender, EventArgs e) => Dispatcher.BeginInvoke(RefreshNames);
 
-    string GetCurrentName(MangaMarkEffect effect)
-        => kind == PresetKind.Tachie ? effect.TachiePresetName : effect.MarkPresetName;
+    string GetCurrentName(AttacherEffect effect)
+        => kind == PresetKind.Anchor ? effect.AnchorPresetName : effect.AttachPresetName;
 
     string SelectedName => Primary is { } t ? GetCurrentName(t) : string.Empty;
 
@@ -168,15 +168,15 @@ internal sealed class PresetPanel : UserControl, IPropertyEditorControl
         return saved is not null && saved != PresetStore.ToContent(CreatePreset(target, name));
     }
 
-    object CreatePreset(MangaMarkEffect target, string name)
-        => kind == PresetKind.Tachie ? target.CreateTachiePreset(name) : target.CreateMarkPreset(name);
+    object CreatePreset(AttacherEffect target, string name)
+        => kind == PresetKind.Anchor ? target.CreateAnchorPreset(name) : target.CreateAttachPreset(name);
 
     void SavePreset(object preset)
     {
-        if (preset is TachiePreset tachie)
-            PresetStore.Save(tachie);
+        if (preset is AnchorPreset anchor)
+            PresetStore.Save(anchor);
         else
-            PresetStore.Save((MarkPreset)preset);
+            PresetStore.Save((AttachPreset)preset);
     }
 
     void PresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -208,15 +208,15 @@ internal sealed class PresetPanel : UserControl, IPropertyEditorControl
 
     void Apply(string name)
     {
-        if (kind == PresetKind.Tachie)
+        if (kind == PresetKind.Anchor)
         {
-            if (PresetStore.FindTachie(name) is { } preset)
-                Edit(t => t.ApplyTachie(preset));
+            if (PresetStore.FindAnchor(name) is { } preset)
+                Edit(t => t.ApplyAnchor(preset));
         }
         else
         {
-            if (PresetStore.FindMarks(name) is { } preset)
-                Edit(t => t.ApplyMarks(preset));
+            if (PresetStore.FindAttach(name) is { } preset)
+                Edit(t => t.ApplyAttach(preset));
         }
         RefreshNames();
     }
@@ -229,10 +229,10 @@ internal sealed class PresetPanel : UserControl, IPropertyEditorControl
         if (name is null)
             return;
 
-        // 新規のプリセットは初期値（漫符なし／基準点は立ち絵の中心）から始める
-        object preset = kind == PresetKind.Tachie
-            ? new TachiePreset { Name = name }
-            : new MarkPreset { Name = name };
+        // 新規のプリセットは初期値（画像・動画なし／基準点はアイテムの中心）から始める
+        object preset = kind == PresetKind.Anchor
+            ? new AnchorPreset { Name = name }
+            : new AttachPreset { Name = name };
         if (!TrySave(() => SavePreset(preset)))
             return;
         Apply(name);
@@ -292,12 +292,12 @@ internal sealed class PresetPanel : UserControl, IPropertyEditorControl
         RefreshNames();
     }
 
-    void SetName(MangaMarkEffect target, string name)
+    void SetName(AttacherEffect target, string name)
     {
-        if (kind == PresetKind.Tachie)
-            target.TachiePresetName = name;
+        if (kind == PresetKind.Anchor)
+            target.AnchorPresetName = name;
         else
-            target.MarkPresetName = name;
+            target.AttachPresetName = name;
     }
 
     /// <summary>名前を入力させる。キャンセルされたか、使えない名前なら null。</summary>
@@ -329,7 +329,7 @@ internal sealed class PresetPanel : UserControl, IPropertyEditorControl
         }
     }
 
-    void Edit(Action<MangaMarkEffect> action)
+    void Edit(Action<AttacherEffect> action)
     {
         BeginEdit?.Invoke(this, EventArgs.Empty);
         foreach (var target in targets)

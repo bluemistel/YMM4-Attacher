@@ -5,10 +5,10 @@ using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
 using YukkuriMovieMaker.Settings;
 
-namespace MangaMarkPlugin;
+namespace AttacherPlugin;
 
 /// <summary>動画・GIF の再生が終わったあとの扱い。</summary>
-public enum MarkPlayMode
+public enum AttachPlayMode
 {
     [Display(Name = "ループ")]
     Loop,
@@ -19,10 +19,10 @@ public enum MarkPlayMode
 }
 
 /// <summary>
-/// 漫符1つ分の設定。位置は立ち絵の基準点からのずれ（px、立ち絵の拡大率がかかる前の値）。
-/// 中心は漫符の画像の中心からの位置で、基準点からのずれの位置に置かれ、拡大・回転の中心になる。
+/// 画像・動画1つ分の設定。位置は基準点からのずれ（px、基準点の拡大率がかかる前の値）。
+/// 中心は画像の中心からの位置で、基準点からのずれの位置に置かれ、拡大・回転の中心になる。
 /// </summary>
-public sealed class MarkLayer : Animatable
+public sealed class AttachLayer : Animatable
 {
     const double PositionLimit = 100000;
 
@@ -36,7 +36,7 @@ public sealed class MarkLayer : Animatable
     public bool IsVisible { get => isVisible; set => Set(ref isVisible, value); }
     bool isVisible = true;
 
-    [Display(GroupName = "ファイル", Name = "立ち絵の後ろ", Description = "オンにすると立ち絵の後ろに表示する", Order = 3)]
+    [Display(GroupName = "ファイル", Name = "後ろに表示", Description = "オンにすると元の映像の後ろに表示する", Order = 3)]
     [ToggleSlider]
     public bool IsBehind { get => isBehind; set => Set(ref isBehind, value); }
     bool isBehind;
@@ -74,7 +74,7 @@ public sealed class MarkLayer : Animatable
     public bool IsMirrored { get => isMirrored; set => Set(ref isMirrored, value); }
     bool isMirrored;
 
-    [Display(GroupName = "配置", Name = "向きを保つ", Description = "立ち絵を左右反転したとき、位置だけを反転して漫符の絵は反転しない（文字入りの漫符向け）", Order = 18)]
+    [Display(GroupName = "配置", Name = "向きを保つ", Description = "アイテムを左右反転したとき、位置だけを反転して画像・動画は反転しない（文字入りの画像向け）", Order = 18)]
     [ToggleSlider]
     public bool KeepOrientation { get => keepOrientation; set => Set(ref keepOrientation, value); }
     bool keepOrientation;
@@ -99,8 +99,8 @@ public sealed class MarkLayer : Animatable
 
     [Display(GroupName = "再生", Name = "再生終了後", Description = "GIF・動画の最後まで再生したあとの表示", Order = 23)]
     [EnumComboBox]
-    public MarkPlayMode PlayMode { get => playMode; set => Set(ref playMode, value); }
-    MarkPlayMode playMode = MarkPlayMode.Loop;
+    public AttachPlayMode PlayMode { get => playMode; set => Set(ref playMode, value); }
+    AttachPlayMode playMode = AttachPlayMode.Loop;
 
     /// <summary>一覧に表示する名前（ファイル名）。</summary>
     [JsonIgnore]

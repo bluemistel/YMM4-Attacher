@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
-namespace MangaMarkPlugin.Editors;
+namespace AttacherPlugin.Editors;
 
 /// <summary>プリセット名を1行入力するダイアログ。</summary>
 internal sealed class NameInputDialog : Window

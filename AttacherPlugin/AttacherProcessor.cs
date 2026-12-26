@@ -5,24 +5,24 @@ using Vortice.Mathematics;
 using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Player.Video;
 
-namespace MangaMarkPlugin;
+namespace AttacherPlugin;
 
 /// <summary>
-/// 入力の立ち絵の上（または下）に漫符を描いた CommandList を作り、出力に流す。
+/// 入力の映像の上（または下）に画像・動画を描いた CommandList を作り、出力に流す。
 ///
-/// 座標は立ち絵の画像のローカル座標（YMM4 ではアイテムの中心が原点）。
-/// 漫符1つの変換は次の順にかける（Matrix3x2 は行ベクトルなので左から順に適用される）。
+/// 座標は入力の映像のローカル座標（YMM4 ではアイテムの中心が原点）。
+/// 画像・動画1つの変換は次の順にかける（Matrix3x2 は行ベクトルなので左から順に適用される）。
 ///   画像の中心を原点へ → 中心X/Y を原点へ → 左右反転 → 拡大 → 回転 → 配置X/Y へ移動
-///   → 立ち絵の拡大率 → 立ち絵の回転角 → 基準点へ移動 → 立ち絵の左右反転（原点を軸に反転）
+///   → 基準点の拡大率 → 基準点の回転角 → 基準点へ移動 → 基準点の左右反転（原点を軸に反転）
 /// </summary>
-internal sealed class MangaMarkProcessor : IVideoEffectProcessor
+internal sealed class AttacherProcessor : IVideoEffectProcessor
 {
     const float GuideSize = 24f;
 
     readonly IGraphicsDevicesAndContext devices;
-    readonly MangaMarkEffect item;
+    readonly AttacherEffect item;
     readonly AffineTransform2D outputEffect;
-    readonly Dictionary<MarkLayer, MarkSource> sources = [];
+    readonly Dictionary<AttachLayer, AttachSource> sources = [];
     readonly List<Opacity> opacityPool = [];
 
     ID2D1Image? input;
@@ -32,7 +32,7 @@ internal sealed class MangaMarkProcessor : IVideoEffectProcessor
 
     public ID2D1Image Output { get; }
 
-    public MangaMarkProcessor(IGraphicsDevicesAndContext devices, MangaMarkEffect item)
+    public AttacherProcessor(IGraphicsDevicesAndContext devices, AttacherEffect item)
     {
         this.devices = devices;
         this.item = item;
@@ -71,7 +71,7 @@ internal sealed class MangaMarkProcessor : IVideoEffectProcessor
         var layers = item.Layers;
         RemoveUnusedSources(layers);
 
-        // ---- 立ち絵側の変換 ----
+        // ---- 基準点側の変換 ----
         var anchor = new Vector2(
             (float)item.AnchorX.GetValue(frame, length, fps),
             (float)item.AnchorY.GetValue(frame, length, fps));
@@ -83,10 +83,10 @@ internal sealed class MangaMarkProcessor : IVideoEffectProcessor
                    * Matrix3x2.CreateTranslation(anchor)
                    * (item.IsMirrored ? Matrix3x2.CreateScale(-1f, 1f) : Matrix3x2.Identity);
 
-        // 立ち絵の絵が最終的に左右反転されて表示されるか（このエフェクトの反転とアイテムの反転の組み合わせ）
+        // 入力の映像が最終的に左右反転されて表示されるか（このエフェクトの反転とアイテムの反転の組み合わせ）
         bool flippedOnScreen = item.IsMirrored ^ drawDesc.Invert;
 
-        var draws = new List<MarkDraw>(layers.Count);
+        var draws = new List<AttachDraw>(layers.Count);
         foreach (var layer in layers)
         {
             if (!layer.IsVisible || string.IsNullOrEmpty(layer.FilePath))
@@ -108,7 +108,7 @@ internal sealed class MangaMarkProcessor : IVideoEffectProcessor
         return drawDesc;
     }
 
-    MarkDraw? PrepareLayer(MarkLayer layer, TimeSpan itemTime, int frame, int length, int fps, Matrix3x2 global, bool flippedOnScreen, float masterOpacity)
+    AttachDraw? PrepareLayer(AttachLayer layer, TimeSpan itemTime, int frame, int length, int fps, Matrix3x2 global, bool flippedOnScreen, float masterOpacity)
     {
         var localTime = itemTime - TimeSpan.FromSeconds(layer.StartTime);
         if (localTime < TimeSpan.Zero)
@@ -119,7 +119,7 @@ internal sealed class MangaMarkProcessor : IVideoEffectProcessor
         if (!sources.TryGetValue(layer, out var source) || source.FilePath != layer.FilePath)
         {
             source?.Dispose();
-            source = new MarkSource(devices, layer.FilePath);
+            source = new AttachSource(devices, layer.FilePath);
             sources[layer] = source;
         }
 
@@ -142,8 +142,8 @@ internal sealed class MangaMarkProcessor : IVideoEffectProcessor
             (float)layer.Y.GetValue(frame, length, fps));
         float rotation = DegToRad(layer.Rotation.GetValue(frame, length, fps));
 
-        // 「向きを保つ」がオンで立ち絵が反転表示されるときは、漫符の絵を反転し回転の向きも戻して
-        // 画面上では反転していない向きに見えるようにする（位置は立ち絵に合わせて反転される）
+        // 「向きを保つ」がオンで映像が反転表示されるときは、画像・動画を反転し回転の向きも戻して
+        // 画面上では反転していない向きに見えるようにする（位置は映像に合わせて反転される）
         bool compensate = layer.KeepOrientation && flippedOnScreen;
         bool flip = layer.IsMirrored ^ compensate;
         if (compensate)
@@ -156,10 +156,10 @@ internal sealed class MangaMarkProcessor : IVideoEffectProcessor
                    * Matrix3x2.CreateTranslation(position)
                    * global;
 
-        return new MarkDraw(image, matrix, Math.Clamp(opacity, 0f, 1f), layer.IsBehind);
+        return new AttachDraw(image, matrix, Math.Clamp(opacity, 0f, 1f), layer.IsBehind);
     }
 
-    void BuildCommandList(List<MarkDraw> draws, bool showGuide, Vector2 anchor, Matrix3x2 global)
+    void BuildCommandList(List<AttachDraw> draws, bool showGuide, Vector2 anchor, Matrix3x2 global)
     {
         var dc = devices.DeviceContext;
         EnsureOpacityPool(draws.Count);
@@ -171,13 +171,13 @@ internal sealed class MangaMarkProcessor : IVideoEffectProcessor
 
         int poolIndex = 0;
         foreach (var draw in draws.Where(x => x.IsBehind))
-            DrawMark(dc, draw, poolIndex++);
+            DrawAttach(dc, draw, poolIndex++);
 
         dc.Transform = Matrix3x2.Identity;
         dc.DrawImage(input!, compositeMode: CompositeMode.SourceOver);
 
         foreach (var draw in draws.Where(x => !x.IsBehind))
-            DrawMark(dc, draw, poolIndex++);
+            DrawAttach(dc, draw, poolIndex++);
 
         if (showGuide)
             DrawGuide(dc, global);
@@ -192,7 +192,7 @@ internal sealed class MangaMarkProcessor : IVideoEffectProcessor
         commandList = newList;
     }
 
-    void DrawMark(ID2D1DeviceContext6 dc, MarkDraw draw, int poolIndex)
+    void DrawAttach(ID2D1DeviceContext6 dc, AttachDraw draw, int poolIndex)
     {
         var opacityEffect = opacityPool[poolIndex];
         opacityEffect.SetInput(0, draw.Image, true);
@@ -205,7 +205,7 @@ internal sealed class MangaMarkProcessor : IVideoEffectProcessor
     void DrawGuide(ID2D1DeviceContext6 dc, Matrix3x2 global)
     {
         guideBrush ??= dc.CreateSolidColorBrush(new Color4(1f, 0.2f, 0.4f, 1f));
-        // 基準点の位置と、立ち絵の拡大率・回転角での X 軸・Y 軸の向きに十字を描く
+        // 基準点の位置と、基準点の拡大率・回転角での X 軸・Y 軸の向きに十字を描く
         var center = Vector2.Transform(Vector2.Zero, global);
         var axisX = Vector2.TransformNormal(Vector2.UnitX, global);
         var axisY = Vector2.TransformNormal(Vector2.UnitY, global);
@@ -223,7 +223,7 @@ internal sealed class MangaMarkProcessor : IVideoEffectProcessor
             opacityPool.Add(new Opacity(devices.DeviceContext));
     }
 
-    void RemoveUnusedSources(IReadOnlyCollection<MarkLayer> layers)
+    void RemoveUnusedSources(IReadOnlyCollection<AttachLayer> layers)
     {
         if (sources.Count == 0)
             return;
@@ -264,5 +264,5 @@ internal sealed class MangaMarkProcessor : IVideoEffectProcessor
         outputEffect.Dispose();
     }
 
-    readonly record struct MarkDraw(ID2D1Image Image, Matrix3x2 Matrix, float Opacity, bool IsBehind);
+    readonly record struct AttachDraw(ID2D1Image Image, Matrix3x2 Matrix, float Opacity, bool IsBehind);
 }

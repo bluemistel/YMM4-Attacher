@@ -5,13 +5,13 @@ using YukkuriMovieMaker.Plugin;
 using YukkuriMovieMaker.Plugin.FileSource;
 using YukkuriMovieMaker.Settings;
 
-namespace MangaMarkPlugin;
+namespace AttacherPlugin;
 
 /// <summary>
-/// 漫符1つ分のファイルを読み込む。動画として扱える拡張子（GIF・WebP・MP4 など）は YMM4 の動画読み込みを使い、
+/// 画像・動画1つ分のファイルを読み込む。動画として扱える拡張子（GIF・WebP・MP4 など）は YMM4 の動画読み込みを使い、
 /// 読めなければ静止画として読む。
 /// </summary>
-internal sealed class MarkSource : IDisposable
+internal sealed class AttachSource : IDisposable
 {
     /// <summary>フレームの境目でひとつ前のフレームが選ばれないよう、YMM4 本体と同じだけ時刻を後ろにずらす。</summary>
     static readonly TimeSpan FrameBoundaryBias = TimeSpan.FromTicks(100);
@@ -21,7 +21,7 @@ internal sealed class MarkSource : IDisposable
 
     public string FilePath { get; }
 
-    public MarkSource(IGraphicsDevices devices, string filePath)
+    public AttachSource(IGraphicsDevices devices, string filePath)
     {
         FilePath = filePath;
         try
@@ -42,7 +42,7 @@ internal sealed class MarkSource : IDisposable
     }
 
     /// <summary>指定した再生時刻の画像を返す。表示しない時刻なら null。</summary>
-    public ID2D1Image? GetImage(ID2D1DeviceContext dc, TimeSpan time, MarkPlayMode playMode, out Rect bounds)
+    public ID2D1Image? GetImage(ID2D1DeviceContext dc, TimeSpan time, AttachPlayMode playMode, out Rect bounds)
     {
         bounds = default;
         if (image is not null)
@@ -68,9 +68,9 @@ internal sealed class MarkSource : IDisposable
         {
             switch (playMode)
             {
-                case MarkPlayMode.HideAfterEnd:
+                case AttachPlayMode.HideAfterEnd:
                     return null;
-                case MarkPlayMode.Hold:
+                case AttachPlayMode.Hold:
                     sourceTime = duration - TimeSpan.FromTicks(1);
                     break;
                 default:
