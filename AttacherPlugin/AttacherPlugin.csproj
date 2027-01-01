@@ -10,6 +10,8 @@
     <AssemblyName>AttacherPlugin</AssemblyName>
     <RootNamespace>AttacherPlugin</RootNamespace>
     <Version>0.1.0</Version>
+    <!-- DLL の版に「+コミット番号」を付けず、リリースの版とそろえる -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Authors>bluemistel</Authors>
     <Product>アタッチャー</Product>
     <Description>アイテムの決めた位置に画像・GIF・動画を付ける YMM4 映像エフェクト</Description>
